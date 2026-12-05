@@ -1,12 +1,12 @@
 
 import { useRouter } from "expo-router";
 import {
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 export default function ScannerScreen() {
@@ -19,7 +19,7 @@ export default function ScannerScreen() {
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Header */}
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity onPress={() => router.replace("/")}>
             <Text style={styles.backButton}>‹</Text>
           </TouchableOpacity>
 

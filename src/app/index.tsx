@@ -1,14 +1,14 @@
 
-import React from "react";
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  StatusBar,
-} from "react-native";
 import { useRouter } from "expo-router";
+import {
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import BottomNav from "../components/BottomNav";
 
 const expenses = [
   { id: "1", name: "Grocery Store", date: "Today, 10:30 AM", amount: "Rs. 2,500", icon: "🛒" },
@@ -103,37 +103,8 @@ export default function Dashboard() {
         </View>
       </ScrollView>
 
-      {/* Bottom Navigation */}
-      <View style={styles.bottomNav}>
-        <TouchableOpacity style={styles.navItem}>
-          <Text style={styles.navIcon}>⌂</Text>
-          <Text style={styles.activeNavText}>Home</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.push("/scanner")}
-        >
-          <Text style={styles.navIcon}>▣</Text>
-          <Text style={styles.navText}>Scanner</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.push("/history")}
-        >
-          <Text style={styles.navIcon}>▤</Text>
-          <Text style={styles.navText}>History</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => router.push("/analytics")}
-        >
-          <Text style={styles.navIcon}>▥</Text>
-          <Text style={styles.navText}>Analytics</Text>
-        </TouchableOpacity>
-      </View>
+      {/* Reusable Bottom Navigation */}
+      <BottomNav active="home" />
     </View>
   );
 }
@@ -318,31 +289,5 @@ const styles = StyleSheet.create({
     color: "#A8B7CA",
     fontSize: 11,
     textAlign: "center",
-  },
-  bottomNav: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "center",
-    backgroundColor: "#172334",
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#29394A",
-  },
-  navItem: {
-    alignItems: "center",
-    gap: 3,
-  },
-  navIcon: {
-    color: "#A1B0C3",
-    fontSize: 22,
-  },
-  navText: {
-    color: "#8494AA",
-    fontSize: 10,
-  },
-  activeNavText: {
-    color: "#42D6BE",
-    fontSize: 10,
-    fontWeight: "bold",
   },
 });
