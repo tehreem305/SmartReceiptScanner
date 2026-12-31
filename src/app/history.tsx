@@ -1,353 +1,459 @@
-
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React, { useMemo, useState } from 'react';
 import {
+  RefreshControl,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
-} from "react-native";
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { BackendStatusBanner } from '@/components/BackendStatusBanner';
+import BottomNav from '@/components/BottomNav';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { EmptyState, ErrorState, LoadingState } from '@/components/StateViews';
+import { Palette, Radii, Space } from '@/constants/design';
+import { useAuth } from '@/context/AuthContext';
+import { useExpenses } from '@/context/ExpenseContext';
+import { SortOption } from '@/types/receipt';
+import { formatCurrency, formatDisplayDate } from '@/utils/format';
 
-const expenses = [
-  { id: "1", name: "Grocery Store", date: "04 Dec 2026", amount: 2500, icon: "🛒", category: "Shopping" },
-  { id: "2", name: "Metro Cash & Carry", date: "03 Dec 2026", amount: 4800, icon: "🏪", category: "Shopping" },
-  { id: "3", name: "Coffee Shop", date: "02 Dec 2026", amount: 650, icon: "☕", category: "Food" },
-  { id: "4", name: "Fuel Station", date: "01 Dec 2026", amount: 2000, icon: "⛽", category: "Transport" },
-  { id: "5", name: "Book Store", date: "30 Nov 2026", amount: 1500, icon: "📚", category: "Education" },
-  { id: "6", name: "Pharmacy", date: "28 Nov 2026", amount: 1000, icon: "💊", category: "Health" },
+const SORT_OPTIONS: { key: SortOption; label: string }[] = [
+  { key: 'date_desc', label: 'Newest' },
+  { key: 'date_asc', label: 'Oldest' },
+  { key: 'amount_desc', label: 'Highest' },
+  { key: 'amount_asc', label: 'Lowest' },
+  { key: 'merchant_asc', label: 'A–Z' },
 ];
 
 export default function HistoryScreen() {
   const router = useRouter();
-  const [search, setSearch] = useState("");
+  const { user, isConfigured, defaultCurrency } = useAuth();
+  const { receipts, categories, loading, refreshing, error, refreshAll } = useExpenses();
 
-  const filteredExpenses = expenses.filter((item) =>
-    item.name.toLowerCase().includes(search.toLowerCase())
+  const [search, setSearch] = useState('');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<SortOption>('date_desc');
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = receipts.filter((r) => {
+      if (selectedCategoryId && r.category_id !== selectedCategoryId) return false;
+      if (!q) return true;
+      return (
+        r.merchant_name.toLowerCase().includes(q) ||
+        (r.notes ?? '').toLowerCase().includes(q) ||
+        (r.category?.name ?? '').toLowerCase().includes(q) ||
+        (r.receipt_number ?? '').toLowerCase().includes(q)
+      );
+    });
+
+    return [...list].sort((a, b) => {
+      switch (sortBy) {
+        case 'date_asc':
+          return a.purchase_date.localeCompare(b.purchase_date);
+        case 'amount_desc':
+          return Number(b.total_amount) - Number(a.total_amount);
+        case 'amount_asc':
+          return Number(a.total_amount) - Number(b.total_amount);
+        case 'merchant_asc':
+          return a.merchant_name.localeCompare(b.merchant_name);
+        case 'date_desc':
+        default:
+          return b.purchase_date.localeCompare(a.purchase_date);
+      }
+    });
+  }, [receipts, search, selectedCategoryId, sortBy]);
+
+  const filteredTotal = useMemo(
+    () => filtered.reduce((sum, r) => sum + (Number(r.total_amount) || 0), 0),
+    [filtered]
   );
 
-  const total = expenses.reduce((sum, item) => sum + item.amount, 0);
-
-  const formatAmount = (amount: number) =>
-    "Rs. " + amount.toLocaleString("en-PK");
-
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#101827" />
-
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.replace("/")}>
-            <Text style={styles.back}>‹</Text>
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <ScreenHeader
+        title="Expense History"
+        subtitle={`${filtered.length} receipt${filtered.length === 1 ? '' : 's'}`}
+        rightElement={
+          <TouchableOpacity
+            style={styles.addBtn}
+            onPress={() => router.push('/review')}
+            accessibilityLabel="Add expense manually"
+          >
+            <Ionicons name="add" size={20} color={Palette.primary} />
           </TouchableOpacity>
+        }
+      />
 
-          <Text style={styles.headerTitle}>Expense History</Text>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refreshAll({ silent: true })}
+            tintColor={Palette.primary}
+            colors={[Palette.primary]}
+          />
+        }
+      >
+        <BackendStatusBanner compact />
 
-          <View style={{ width: 25 }} />
-        </View>
-
-        {/* Introduction */}
-        <View style={styles.intro}>
-          <Text style={styles.heading}>Your Transactions</Text>
-          <Text style={styles.subtitle}>
-            Keep track of all your recorded expenses in one place.
-          </Text>
-        </View>
-
-        {/* Summary */}
+        {/* Summary Card */}
         <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>TOTAL RECORDED EXPENSES</Text>
-          <Text style={styles.totalAmount}>{formatAmount(total)}</Text>
-
+          <Text style={styles.summaryLabel}>
+            {selectedCategoryId || search.trim() ? 'FILTERED TOTAL' : 'TOTAL RECORDED EXPENSES'}
+          </Text>
+          <Text style={styles.totalAmount}>
+            {formatCurrency(filteredTotal, defaultCurrency)}
+          </Text>
           <View style={styles.summaryFooter}>
             <View>
-              <Text style={styles.smallLabel}>TOTAL RECEIPTS</Text>
-              <Text style={styles.smallValue}>{expenses.length}</Text>
+              <Text style={styles.smallLabel}>SHOWING</Text>
+              <Text style={styles.smallValue}>{filtered.length}</Text>
             </View>
-
+            <View>
+              <Text style={styles.smallLabel}>ALL RECEIPTS</Text>
+              <Text style={styles.smallValue}>{receipts.length}</Text>
+            </View>
             <View>
               <Text style={styles.smallLabel}>CATEGORIES</Text>
-              <Text style={styles.smallValue}>5</Text>
+              <Text style={styles.smallValue}>{categories.length}</Text>
             </View>
           </View>
         </View>
 
-        {/* Search */}
-        <Text style={styles.sectionTitle}>All Transactions</Text>
-
+        {/* Search Box */}
         <View style={styles.searchBox}>
-          <Text style={styles.searchIcon}>⌕</Text>
+          <Ionicons name="search-outline" size={18} color={Palette.primary} />
           <TextInput
             style={styles.searchInput}
-            placeholder="Search by shop name..."
-            placeholderTextColor="#718096"
+            placeholder="Search merchant, category, receipt #..."
+            placeholderTextColor={Palette.textDim}
             value={search}
             onChangeText={setSearch}
           />
-          {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch("")}>
-              <Text style={styles.clearText}>✕</Text>
+          {search.length > 0 ? (
+            <TouchableOpacity onPress={() => setSearch('')} hitSlop={8}>
+              <Ionicons name="close-circle" size={18} color={Palette.textMuted} />
             </TouchableOpacity>
-          )}
+          ) : null}
         </View>
 
-        {/* Transaction List */}
-        <View style={styles.listHeader}>
-          <Text style={styles.listTitle}>Recent Records</Text>
-          <Text style={styles.count}>{filteredExpenses.length} records</Text>
-        </View>
-
-        {filteredExpenses.length > 0 ? (
-          filteredExpenses.map((item) => (
-            <View style={styles.expenseCard} key={item.id}>
-              <View style={styles.expenseIcon}>
-                <Text style={{ fontSize: 23 }}>{item.icon}</Text>
-              </View>
-
-              <View style={{ flex: 1 }}>
-                <Text style={styles.expenseName}>{item.name}</Text>
-                <Text style={styles.expenseDate}>{item.date}</Text>
-                <Text style={styles.category}>{item.category}</Text>
-              </View>
-
-              <Text style={styles.amount}>
-                {formatAmount(item.amount)}
+        {/* Category Filter Chips */}
+        {categories.length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipContainer}
+          >
+            <TouchableOpacity
+              style={[styles.chip, selectedCategoryId === null && styles.chipActive]}
+              onPress={() => setSelectedCategoryId(null)}
+            >
+              <Text style={[styles.chipText, selectedCategoryId === null && styles.chipTextActive]}>
+                All
               </Text>
-            </View>
-          ))
-        ) : (
-          <View style={styles.emptyState}>
-            <Text style={{ fontSize: 40 }}>🔍</Text>
-            <Text style={styles.emptyTitle}>No Expenses Found</Text>
-            <Text style={styles.emptyText}>
-              Try searching with another shop name.
-            </Text>
-          </View>
-        )}
+            </TouchableOpacity>
+            {categories.map((cat) => {
+              const active = selectedCategoryId === cat.id;
+              return (
+                <TouchableOpacity
+                  key={cat.id}
+                  style={[
+                    styles.chip,
+                    active && { backgroundColor: `${cat.color}28`, borderColor: cat.color },
+                  ]}
+                  onPress={() => setSelectedCategoryId(active ? null : cat.id)}
+                >
+                  <Ionicons
+                    name={cat.icon as keyof typeof Ionicons.glyphMap}
+                    size={13}
+                    color={active ? cat.color : Palette.textMuted}
+                  />
+                  <Text style={[styles.chipText, active && { color: cat.color }]}>{cat.name}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        ) : null}
 
-        {/* Bottom Note */}
-        <View style={styles.note}>
-          <Text style={styles.noteText}>
-            💡 Your spending records help you stay organized.
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.scanButton}
-          onPress={() => router.push("/scanner")}
+        {/* Sort Chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.sortContainer}
         >
-          <Text style={styles.scanButtonText}>+ Scan New Receipt</Text>
-        </TouchableOpacity>
+          {SORT_OPTIONS.map((opt) => {
+            const active = sortBy === opt.key;
+            return (
+              <TouchableOpacity
+                key={opt.key}
+                style={[styles.sortChip, active && styles.sortChipActive]}
+                onPress={() => setSortBy(opt.key)}
+              >
+                <Text style={[styles.sortText, active && styles.sortTextActive]}>
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        {/* Receipt List */}
+        {loading ? (
+          <LoadingState label="Loading expense history..." />
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => void refreshAll()} />
+        ) : filtered.length > 0 ? (
+          filtered.map((item) => {
+            const catColor = item.category?.color ?? Palette.primary;
+            const catIcon = (item.category?.icon ?? 'receipt-outline') as keyof typeof Ionicons.glyphMap;
+            return (
+              <TouchableOpacity
+                key={item.id}
+                style={styles.expenseCard}
+                activeOpacity={0.75}
+                onPress={() =>
+                  router.push({ pathname: '/expense/[id]', params: { id: item.id } })
+                }
+              >
+                <View style={[styles.expenseIcon, { backgroundColor: `${catColor}22` }]}>
+                  <Ionicons name={catIcon} size={20} color={catColor} />
+                </View>
+
+                <View style={styles.expenseInfo}>
+                  <Text style={styles.expenseName} numberOfLines={1}>
+                    {item.merchant_name}
+                  </Text>
+                  <Text style={styles.expenseDate}>{formatDisplayDate(item.purchase_date)}</Text>
+                  {item.category?.name ? (
+                    <Text style={[styles.categoryTag, { color: catColor }]}>
+                      {item.category.name}
+                    </Text>
+                  ) : null}
+                </View>
+
+                <View style={styles.amountCol}>
+                  <Text style={styles.amount}>
+                    {formatCurrency(item.total_amount, item.currency)}
+                  </Text>
+                  {item.items && item.items.length > 0 ? (
+                    <Text style={styles.itemsCount}>
+                      {item.items.length} item{item.items.length === 1 ? '' : 's'}
+                    </Text>
+                  ) : null}
+                </View>
+              </TouchableOpacity>
+            );
+          })
+        ) : (
+          <EmptyState
+            icon={search || selectedCategoryId ? 'search-outline' : 'receipt-outline'}
+            title={search || selectedCategoryId ? 'No matching receipts' : 'No recorded receipts'}
+            message={
+              search || selectedCategoryId
+                ? 'Try clearing your search or selecting a different category filter.'
+                : isConfigured && user
+                  ? 'Scan a receipt or enter one manually to start building your history.'
+                  : 'Connect Supabase and sign in to view your real expense history.'
+            }
+            actionLabel={search || selectedCategoryId ? 'Clear Filters' : 'Scan Receipt'}
+            onAction={() => {
+              if (search || selectedCategoryId) {
+                setSearch('');
+                setSelectedCategoryId(null);
+              } else {
+                router.push('/scanner');
+              }
+            }}
+          />
+        )}
       </ScrollView>
-    </View>
+
+      <BottomNav active="history" />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#101827",
-    paddingTop: 45,
+    backgroundColor: Palette.bg,
   },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 20,
+  scrollContent: {
+    paddingBottom: Space.xxl,
   },
-  back: {
-    color: "#42D6BE",
-    fontSize: 35,
-  },
-  headerTitle: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
-  intro: {
-    paddingHorizontal: 22,
-    marginTop: 25,
-    marginBottom: 22,
-  },
-  heading: {
-    color: "#FFFFFF",
-    fontSize: 25,
-    fontWeight: "bold",
-  },
-  subtitle: {
-    color: "#8B9BB4",
-    fontSize: 12,
-    lineHeight: 20,
-    marginTop: 8,
+  addBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: Radii.md,
+    backgroundColor: Palette.surface,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   summaryCard: {
-    backgroundColor: "#176B68",
-    marginHorizontal: 20,
-    padding: 21,
-    borderRadius: 20,
-    marginBottom: 28,
+    backgroundColor: Palette.primaryDeep,
+    marginHorizontal: Space.xl,
+    padding: Space.xl,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    borderColor: '#258782',
+    marginBottom: Space.lg,
   },
   summaryLabel: {
-    color: "#B8E9DF",
+    color: Palette.primaryMuted,
     fontSize: 10,
     letterSpacing: 1.2,
-    fontWeight: "bold",
+    fontWeight: '700',
   },
   totalAmount: {
-    color: "#FFFFFF",
-    fontSize: 29,
-    fontWeight: "bold",
-    marginTop: 10,
+    color: '#FFFFFF',
+    fontSize: 28,
+    fontWeight: '700',
+    marginTop: 6,
   },
   summaryFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     borderTopWidth: 1,
-    borderTopColor: "#47938A",
-    marginTop: 20,
-    paddingTop: 16,
+    borderTopColor: 'rgba(255,255,255,0.18)',
+    marginTop: Space.lg,
+    paddingTop: Space.md,
   },
   smallLabel: {
-    color: "#B8E9DF",
+    color: Palette.primaryMuted,
     fontSize: 10,
+    fontWeight: '600',
   },
   smallValue: {
-    color: "#FFFFFF",
-    fontSize: 19,
-    fontWeight: "bold",
-    marginTop: 5,
-  },
-  sectionTitle: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "bold",
-    marginHorizontal: 22,
-    marginBottom: 13,
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '700',
+    marginTop: 3,
   },
   searchBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#1B293A",
-    marginHorizontal: 20,
-    paddingHorizontal: 14,
-    height: 52,
-    borderRadius: 13,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Palette.surface,
+    marginHorizontal: Space.xl,
+    paddingHorizontal: Space.md + 2,
+    height: 48,
+    borderRadius: Radii.md,
     borderWidth: 1,
-    borderColor: "#2A3B4D",
-    marginBottom: 23,
-  },
-  searchIcon: {
-    color: "#42D6BE",
-    fontSize: 26,
-    marginRight: 10,
+    borderColor: Palette.border,
+    gap: Space.sm,
+    marginBottom: Space.md,
   },
   searchInput: {
     flex: 1,
-    color: "#FFFFFF",
+    color: Palette.text,
+    fontSize: 13,
+  },
+  chipContainer: {
+    paddingHorizontal: Space.xl,
+    gap: Space.sm,
+    marginBottom: Space.sm,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: Space.md,
+    paddingVertical: Space.sm - 1,
+    borderRadius: Radii.pill,
+    backgroundColor: Palette.surface,
+    borderWidth: 1,
+    borderColor: Palette.border,
+  },
+  chipActive: {
+    backgroundColor: Palette.primarySoft,
+    borderColor: Palette.primary,
+  },
+  chipText: {
+    color: Palette.textMuted,
     fontSize: 12,
+    fontWeight: '600',
   },
-  clearText: {
-    color: "#42D6BE",
-    fontSize: 17,
-    padding: 5,
+  chipTextActive: {
+    color: Palette.primary,
   },
-  listHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginHorizontal: 22,
-    marginBottom: 14,
-    alignItems: "center",
+  sortContainer: {
+    paddingHorizontal: Space.xl,
+    gap: Space.xs + 2,
+    marginBottom: Space.md,
   },
-  listTitle: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "bold",
+  sortChip: {
+    paddingHorizontal: Space.md,
+    paddingVertical: 5,
+    borderRadius: Radii.sm,
+    backgroundColor: Palette.surfaceMuted,
   },
-  count: {
-    color: "#42D6BE",
+  sortChipActive: {
+    backgroundColor: Palette.surfaceHighlight,
+  },
+  sortText: {
+    color: Palette.textDim,
     fontSize: 11,
+    fontWeight: '600',
+  },
+  sortTextActive: {
+    color: Palette.primary,
   },
   expenseCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#1B293A",
-    marginHorizontal: 20,
-    marginBottom: 12,
-    padding: 14,
-    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Palette.surface,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    marginHorizontal: Space.xl,
+    marginBottom: Space.sm + 2,
+    padding: Space.md + 2,
+    borderRadius: Radii.md,
+    gap: Space.md,
   },
   expenseIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
-    backgroundColor: "#29394A",
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: 12,
+    width: 44,
+    height: 44,
+    borderRadius: Radii.sm + 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  expenseInfo: {
+    flex: 1,
   },
   expenseName: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "bold",
+    color: Palette.text,
+    fontSize: 14,
+    fontWeight: '700',
   },
   expenseDate: {
-    color: "#8494AA",
-    fontSize: 10,
-    marginTop: 5,
+    color: Palette.textMuted,
+    fontSize: 11,
+    marginTop: 2,
   },
-  category: {
-    color: "#42D6BE",
-    fontSize: 9,
-    marginTop: 5,
+  categoryTag: {
+    fontSize: 10,
+    fontWeight: '600',
+    marginTop: 3,
+  },
+  amountCol: {
+    alignItems: 'flex-end',
   },
   amount: {
-    color: "#42D6BE",
-    fontSize: 11,
-    fontWeight: "bold",
+    color: Palette.primary,
+    fontSize: 13,
+    fontWeight: '700',
   },
-  emptyState: {
-    alignItems: "center",
-    padding: 35,
-    backgroundColor: "#1B293A",
-    marginHorizontal: 20,
-    borderRadius: 16,
-  },
-  emptyTitle: {
-    color: "#FFFFFF",
-    fontWeight: "bold",
-    fontSize: 15,
-    marginTop: 12,
-  },
-  emptyText: {
-    color: "#8494AA",
-    fontSize: 11,
-    marginTop: 7,
-  },
-  note: {
-    backgroundColor: "#1B293A",
-    margin: 20,
-    padding: 15,
-    borderRadius: 13,
-  },
-  noteText: {
-    color: "#A8B7CA",
-    fontSize: 11,
-    textAlign: "center",
-  },
-  scanButton: {
-    backgroundColor: "#42D6BE",
-    marginHorizontal: 20,
-    padding: 16,
-    borderRadius: 13,
-    alignItems: "center",
-    marginBottom: 30,
-  },
-  scanButtonText: {
-    color: "#101827",
-    fontSize: 14,
-    fontWeight: "bold",
+  itemsCount: {
+    color: Palette.textDim,
+    fontSize: 10,
+    marginTop: 3,
   },
 });

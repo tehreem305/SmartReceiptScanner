@@ -1,28 +1,59 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Palette } from '@/constants/design';
 
-import { useRouter } from "expo-router";
-import {
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
-} from "react-native";
+export type BottomNavTab = 'home' | 'scanner' | 'history' | 'analytics' | 'profile';
 
 type Props = {
-  active: "home" | "scanner" | "history" | "analytics";
+  active: BottomNavTab;
 };
+
+const tabs = [
+  {
+    name: 'home',
+    label: 'Home',
+    icon: 'home-outline',
+    activeIcon: 'home',
+    route: '/',
+  },
+  {
+    name: 'scanner',
+    label: 'Scanner',
+    icon: 'scan-outline',
+    activeIcon: 'scan',
+    route: '/scanner',
+  },
+  {
+    name: 'history',
+    label: 'History',
+    icon: 'receipt-outline',
+    activeIcon: 'receipt',
+    route: '/history',
+  },
+  {
+    name: 'analytics',
+    label: 'Analytics',
+    icon: 'bar-chart-outline',
+    activeIcon: 'bar-chart',
+    route: '/analytics',
+  },
+  {
+    name: 'profile',
+    label: 'Profile',
+    icon: 'person-outline',
+    activeIcon: 'person',
+    route: '/profile',
+  },
+] as const;
 
 export default function BottomNav({ active }: Props) {
   const router = useRouter();
-
-  const tabs = [
-    { name: "home", label: "Home", icon: "⌂", route: "/" },
-    { name: "scanner", label: "Scanner", icon: "▣", route: "/scanner" },
-    { name: "history", label: "History", icon: "▤", route: "/history" },
-    { name: "analytics", label: "Analytics", icon: "▥", route: "/analytics" },
-  ] as const;
+  const insets = useSafeAreaInsets();
 
   return (
-    <View style={styles.bottomNav}>
+    <View style={[styles.bottomNav, { paddingBottom: Math.max(insets.bottom, 10) }]}>
       {tabs.map((tab) => {
         const isActive = active === tab.name;
 
@@ -30,25 +61,27 @@ export default function BottomNav({ active }: Props) {
           <TouchableOpacity
             key={tab.name}
             style={styles.navItem}
-            onPress={() => router.replace(tab.route)}
+            activeOpacity={0.7}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isActive }}
+            accessibilityLabel={tab.label}
+            onPress={() => {
+              if (!isActive) {
+                router.replace(tab.route);
+              }
+            }}
           >
-            <Text
-              style={[
-                styles.navIcon,
-                isActive && styles.activeText,
-              ]}
-            >
-              {tab.icon}
-            </Text>
+            <View style={[styles.iconContainer, isActive && styles.activeIconContainer]}>
+              <Ionicons
+                name={isActive ? tab.activeIcon : tab.icon}
+                size={21}
+                color={isActive ? Palette.primary : Palette.textMuted}
+              />
+            </View>
 
-            <Text
-              style={[
-                styles.navText,
-                isActive && styles.activeText,
-              ]}
-            >
-              {tab.label}
-            </Text>
+            <Text style={[styles.navText, isActive && styles.activeText]}>{tab.label}</Text>
+
+            <View style={[styles.activeIndicator, !isActive && styles.hiddenIndicator]} />
           </TouchableOpacity>
         );
       })}
@@ -58,29 +91,47 @@ export default function BottomNav({ active }: Props) {
 
 const styles = StyleSheet.create({
   bottomNav: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "center",
-    backgroundColor: "#172334",
-    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    backgroundColor: Palette.surfaceMuted,
+    paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#29394A",
+    borderTopColor: Palette.border,
   },
   navItem: {
-    alignItems: "center",
-    gap: 3,
     flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
   },
-  navIcon: {
-    color: "#A1B0C3",
-    fontSize: 22,
+  iconContainer: {
+    width: 44,
+    height: 32,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeIconContainer: {
+    backgroundColor: Palette.primarySoft,
   },
   navText: {
-    color: "#8494AA",
+    color: Palette.textMuted,
     fontSize: 10,
+    fontWeight: '500',
   },
   activeText: {
-    color: "#42D6BE",
-    fontWeight: "bold",
+    color: Palette.primary,
+    fontWeight: '700',
+  },
+  activeIndicator: {
+    width: 14,
+    height: 3,
+    borderRadius: 5,
+    backgroundColor: Palette.primary,
+    marginTop: 1,
+  },
+  hiddenIndicator: {
+    backgroundColor: 'transparent',
   },
 });

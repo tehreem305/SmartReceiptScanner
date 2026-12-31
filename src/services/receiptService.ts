@@ -1,0 +1,259 @@
+import { requireSupabase } from '@/lib/supabase';
+import { Receipt, ReceiptDraft, ReceiptItem } from '@/types/receipt';
+import { createClientRequestId, parseNumericInput } from '@/utils/format';
+
+const RECEIPT_BUCKET = 'receipts';
+
+function normalizeReceipt(row: any): Receipt {
+  const rawItems: ReceiptItem[] = Array.isArray(row.receipt_items)
+    ? row.receipt_items
+        .map((item: any) => ({
+          id: item.id,
+          receipt_id: item.receipt_id,
+          name: item.name,
+          quantity: Number(item.quantity) || 1,
+          unit_price: Number(item.unit_price) || 0,
+          total_price: Number(item.total_price) || 0,
+          sort_order: Number(item.sort_order) || 0,
+        }))
+        .sort((a: ReceiptItem, b: ReceiptItem) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    : [];
+
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    category_id: row.category_id ?? null,
+    category: row.categories ?? null,
+    merchant_name: row.merchant_name,
+    receipt_number: row.receipt_number ?? null,
+    purchase_date: row.purchase_date,
+    currency: row.currency ?? 'PKR',
+    subtotal: row.subtotal === null || row.subtotal === undefined ? null : Number(row.subtotal),
+    tax: row.tax === null || row.tax === undefined ? null : Number(row.tax),
+    total_amount: Number(row.total_amount) || 0,
+    image_path: row.image_path ?? null,
+    raw_ocr_text: row.raw_ocr_text ?? null,
+    ocr_confidence:
+      row.ocr_confidence === null || row.ocr_confidence === undefined
+        ? null
+        : Number(row.ocr_confidence),
+    ocr_engine: row.ocr_engine ?? null,
+    notes: row.notes ?? null,
+    client_request_id: row.client_request_id ?? null,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    items: rawItems,
+  };
+}
+
+export async function fetchReceipts(): Promise<Receipt[]> {
+  const supabase = requireSupabase();
+  const { data, error } = await supabase
+    .from('receipts')
+    .select(
+      `
+      *,
+      categories (*),
+      receipt_items (*)
+    `
+    )
+    .order('purchase_date', { ascending: false })
+    .order('created_at', { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return (data ?? []).map(normalizeReceipt);
+}
+
+export async function fetchReceiptById(id: string): Promise<Receipt | null> {
+  const supabase = requireSupabase();
+  const { data, error } = await supabase
+    .from('receipts')
+    .select(
+      `
+      *,
+      categories (*),
+      receipt_items (*)
+    `
+    )
+    .eq('id', id)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return data ? normalizeReceipt(data) : null;
+}
+
+export async function createReceipt(params: {
+  userId: string;
+  draft: ReceiptDraft;
+  clientRequestId?: string;
+}): Promise<Receipt> {
+  const supabase = requireSupabase();
+  const { userId, draft } = params;
+  const totalAmount = parseNumericInput(draft.total_amount);
+  if (totalAmount === null || totalAmount < 0) {
+    throw new Error('Invalid total amount.');
+  }
+
+  const subtotal = parseNumericInput(draft.subtotal);
+  const tax = parseNumericInput(draft.tax);
+  const requestId = params.clientRequestId ?? createClientRequestId();
+
+  const { data: inserted, error: insertError } = await supabase
+    .from('receipts')
+    .insert({
+      user_id: userId,
+      category_id: draft.category_id,
+      merchant_name: draft.merchant_name.trim(),
+      receipt_number: draft.receipt_number.trim() || null,
+      purchase_date: draft.purchase_date.trim(),
+      currency: draft.currency,
+      subtotal: subtotal,
+      tax: tax,
+      total_amount: totalAmount,
+      image_path: draft.image_path ?? null,
+      raw_ocr_text: draft.raw_ocr_text ?? null,
+      ocr_confidence: draft.ocr_confidence ?? null,
+      ocr_engine: draft.ocr_engine ?? null,
+      notes: draft.notes.trim() || null,
+      client_request_id: requestId,
+    })
+    .select('*')
+    .single();
+
+  if (insertError) throw new Error(insertError.message);
+
+  if (draft.items.length > 0) {
+    const itemRows = draft.items
+      .filter((item) => item.name.trim().length > 0)
+      .map((item, idx) => ({
+        receipt_id: inserted.id,
+        name: item.name.trim(),
+        quantity: item.quantity > 0 ? item.quantity : 1,
+        unit_price: Math.max(0, Number(item.unit_price) || 0),
+        total_price: Math.max(0, Number(item.total_price) || 0),
+        sort_order: idx,
+      }));
+
+    if (itemRows.length > 0) {
+      const { error: itemsError } = await supabase.from('receipt_items').insert(itemRows);
+      if (itemsError) {
+        // Attempt rollback of parent receipt to avoid partial saves
+        await supabase.from('receipts').delete().eq('id', inserted.id);
+        throw new Error(`Failed to save line items: ${itemsError.message}`);
+      }
+    }
+  }
+
+  const full = await fetchReceiptById(inserted.id);
+  if (!full) throw new Error('Receipt saved, but failed to reload details.');
+  return full;
+}
+
+export async function updateReceipt(params: {
+  receiptId: string;
+  draft: ReceiptDraft;
+}): Promise<Receipt> {
+  const supabase = requireSupabase();
+  const { receiptId, draft } = params;
+  const totalAmount = parseNumericInput(draft.total_amount);
+  if (totalAmount === null || totalAmount < 0) {
+    throw new Error('Invalid total amount.');
+  }
+
+  const { error: updateError } = await supabase
+    .from('receipts')
+    .update({
+      category_id: draft.category_id,
+      merchant_name: draft.merchant_name.trim(),
+      receipt_number: draft.receipt_number.trim() || null,
+      purchase_date: draft.purchase_date.trim(),
+      currency: draft.currency,
+      subtotal: parseNumericInput(draft.subtotal),
+      tax: parseNumericInput(draft.tax),
+      total_amount: totalAmount,
+      notes: draft.notes.trim() || null,
+    })
+    .eq('id', receiptId);
+
+  if (updateError) throw new Error(updateError.message);
+
+  // Replace line items cleanly
+  const { error: delError } = await supabase
+    .from('receipt_items')
+    .delete()
+    .eq('receipt_id', receiptId);
+  if (delError) throw new Error(delError.message);
+
+  const itemRows = draft.items
+    .filter((item) => item.name.trim().length > 0)
+    .map((item, idx) => ({
+      receipt_id: receiptId,
+      name: item.name.trim(),
+      quantity: item.quantity > 0 ? item.quantity : 1,
+      unit_price: Math.max(0, Number(item.unit_price) || 0),
+      total_price: Math.max(0, Number(item.total_price) || 0),
+      sort_order: idx,
+    }));
+
+  if (itemRows.length > 0) {
+    const { error: insError } = await supabase.from('receipt_items').insert(itemRows);
+    if (insError) throw new Error(insError.message);
+  }
+
+  const full = await fetchReceiptById(receiptId);
+  if (!full) throw new Error('Receipt updated, but failed to reload details.');
+  return full;
+}
+
+export async function deleteReceipt(receipt: Pick<Receipt, 'id' | 'image_path'>): Promise<void> {
+  const supabase = requireSupabase();
+  const { error } = await supabase.from('receipts').delete().eq('id', receipt.id);
+  if (error) throw new Error(error.message);
+
+  if (receipt.image_path) {
+    // Best-effort storage cleanup; do not mask receipt deletion success
+    await supabase.storage.from(RECEIPT_BUCKET).remove([receipt.image_path]).catch(() => {});
+  }
+}
+
+export async function uploadReceiptImage(userId: string, localUri: string): Promise<string> {
+  const supabase = requireSupabase();
+  const response = await fetch(localUri);
+  if (!response.ok) {
+    throw new Error('Could not read the selected receipt image.');
+  }
+  const arrayBuffer = await response.arrayBuffer();
+  const extMatch = /\.([a-zA-Z0-9]+)(?:\?.*)?$/.exec(localUri);
+  const rawExt = (extMatch?.[1] ?? 'jpg').toLowerCase();
+  const ext = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'].includes(rawExt) ? rawExt : 'jpg';
+  const contentType =
+    ext === 'png'
+      ? 'image/png'
+      : ext === 'webp'
+        ? 'image/webp'
+        : ext === 'heic'
+          ? 'image/heic'
+          : ext === 'heif'
+            ? 'image/heif'
+            : 'image/jpeg';
+
+  const filePath = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+  const { error } = await supabase.storage.from(RECEIPT_BUCKET).upload(filePath, arrayBuffer, {
+    contentType,
+    upsert: false,
+  });
+
+  if (error) throw new Error(`Image upload failed: ${error.message}`);
+  return filePath;
+}
+
+export async function getReceiptSignedUrl(imagePath: string): Promise<string | null> {
+  const supabase = requireSupabase();
+  const { data, error } = await supabase.storage
+    .from(RECEIPT_BUCKET)
+    .createSignedUrl(imagePath, 60 * 60);
+
+  if (error) return null;
+  return data?.signedUrl ?? null;
+}

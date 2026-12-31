@@ -1,51 +1,47 @@
-
-import { useRouter } from "expo-router";
-import {
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
+import React from 'react';
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import BottomNav from '@/components/BottomNav';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { Palette, Radii, Space } from '@/constants/design';
 
 export default function ScannerScreen() {
   const router = useRouter();
 
+  const handleOcrPendingNotice = (source: 'Camera' | 'Gallery') => {
+    Alert.alert(
+      `${source} OCR Scheduled for Day 2`,
+      'Real camera capture, gallery selection, and on-device OCR extraction will be integrated in Day 2 using a compatible Expo development build.\n\nIn the meantime, you can enter a receipt manually to test review & validation.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Manual Entry', onPress: () => router.push('/review') },
+      ]
+    );
+  };
+
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#101827" />
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <ScreenHeader title="Receipt Scanner" subtitle="Capture & extract details" />
 
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.replace("/")}>
-            <Text style={styles.backButton}>‹</Text>
-          </TouchableOpacity>
-
-          <Text style={styles.headerTitle}>Receipt Scanner</Text>
-
-          <View style={{ width: 30 }} />
-        </View>
-
-        {/* Introduction */}
-        <View style={styles.intro}>
-          <Text style={styles.heading}>Scan Your Receipt</Text>
-          <Text style={styles.subtitle}>
-            Capture or upload a receipt to record your expenses.
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        {/* Status Chip */}
+        <View style={styles.phaseNotice}>
+          <Ionicons name="construct-outline" size={16} color={Palette.warning} />
+          <Text style={styles.phaseNoticeText}>
+            Day 1 Foundation UI — Real camera, gallery & OCR engine integration begins in Day 2.
           </Text>
         </View>
 
-        {/* Scanner Preview */}
-        <View style={styles.preview}>
+        {/* Preview Frame */}
+        <View style={styles.previewCard}>
           <View style={styles.previewIcon}>
-            <Text style={{ fontSize: 48 }}>🧾</Text>
+            <Ionicons name="receipt-outline" size={40} color={Palette.primary} />
           </View>
-
-          <Text style={styles.previewTitle}>Receipt Preview</Text>
-
-          <Text style={styles.previewText}>
-            Your selected receipt will appear here.
+          <Text style={styles.previewTitle}>Ready to Scan</Text>
+          <Text style={styles.previewSubtitle}>
+            Position the receipt flat with bright lighting so merchant, date, line items, and totals are sharp.
           </Text>
 
           <View style={styles.scanFrame}>
@@ -53,251 +49,233 @@ export default function ScannerScreen() {
             <View style={[styles.corner, styles.topRight]} />
             <View style={[styles.corner, styles.bottomLeft]} />
             <View style={[styles.corner, styles.bottomRight]} />
-
-            <Text style={styles.frameText}>
-              Place your receipt here
-            </Text>
+            <Ionicons name="scan-outline" size={32} color={Palette.primary} />
+            <Text style={styles.frameText}>Align receipt edges within frame</Text>
           </View>
         </View>
 
-        {/* Camera Button */}
-        <TouchableOpacity style={styles.cameraButton}>
-          <Text style={styles.cameraIcon}>📷</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.buttonTitle}>Take a Photo</Text>
-            <Text style={styles.buttonSubtitle}>
-              Capture receipt using camera
-            </Text>
-          </View>
-          <Text style={styles.arrow}>›</Text>
-        </TouchableOpacity>
-
-        {/* Gallery Button */}
-        <TouchableOpacity style={styles.galleryButton}>
-          <Text style={styles.galleryIcon}>🖼️</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.buttonTitle}>Upload from Gallery</Text>
-            <Text style={styles.buttonSubtitle}>
-              Choose an existing receipt image
-            </Text>
-          </View>
-          <Text style={styles.arrow}>›</Text>
-        </TouchableOpacity>
-
-        {/* Information */}
-        <View style={styles.infoBox}>
-          <Text style={styles.infoIcon}>💡</Text>
-          <Text style={styles.infoText}>
-            Make sure your receipt is clear, properly aligned
-            and well-lit for better text recognition.
-          </Text>
-        </View>
-
-        {/* Continue Button */}
+        {/* Actions */}
         <TouchableOpacity
-          style={styles.continueButton}
-          onPress={() => router.push("/review")}
+          style={styles.primaryAction}
+          activeOpacity={0.8}
+          onPress={() => handleOcrPendingNotice('Camera')}
         >
-          <Text style={styles.continueText}>
-            Continue to Review →
-          </Text>
+          <View style={styles.actionIconWrap}>
+            <Ionicons name="camera-outline" size={24} color="#FFFFFF" />
+          </View>
+          <View style={styles.actionContent}>
+            <Text style={styles.actionTitle}>Take a Photo</Text>
+            <Text style={styles.actionSubtitle}>Capture receipt using device camera</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Palette.primaryMuted} />
         </TouchableOpacity>
 
-        <Text style={styles.footer}>
-          Your expenses, organized smarter.
-        </Text>
+        <TouchableOpacity
+          style={styles.secondaryAction}
+          activeOpacity={0.8}
+          onPress={() => handleOcrPendingNotice('Gallery')}
+        >
+          <View style={[styles.actionIconWrap, { backgroundColor: Palette.infoSoft }]}>
+            <Ionicons name="images-outline" size={24} color={Palette.info} />
+          </View>
+          <View style={styles.actionContent}>
+            <Text style={styles.actionTitle}>Upload from Gallery</Text>
+            <Text style={styles.actionSubtitle}>Select an existing receipt photo</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Palette.textMuted} />
+        </TouchableOpacity>
+
+        {/* Quality Tips */}
+        <View style={styles.tipsCard}>
+          <Text style={styles.tipsTitle}>Best Scan Quality Tips</Text>
+          {[
+            'Place the receipt on a dark, flat surface.',
+            'Avoid shadows, glare, and tilted angles.',
+            'Keep the full receipt from header to total visible.',
+          ].map((tip) => (
+            <View key={tip} style={styles.tipRow}>
+              <Ionicons name="checkmark-circle" size={16} color={Palette.primary} />
+              <Text style={styles.tipText}>{tip}</Text>
+            </View>
+          ))}
+        </View>
+
+        <TouchableOpacity
+          style={styles.manualButton}
+          activeOpacity={0.85}
+          onPress={() => router.push('/review')}
+        >
+          <Ionicons name="create-outline" size={18} color={Palette.primaryText} />
+          <Text style={styles.manualButtonText}>Enter Receipt Manually</Text>
+        </TouchableOpacity>
       </ScrollView>
-    </View>
+
+      <BottomNav active="scanner" />
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#101827",
-    paddingTop: 45,
+    backgroundColor: Palette.bg,
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 20,
+  scrollContent: {
+    paddingHorizontal: Space.xl,
+    paddingBottom: Space.xxl,
   },
-  backButton: {
-    color: "#42D6BE",
-    fontSize: 35,
-  },
-  headerTitle: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "bold",
-  },
-  intro: {
-    paddingHorizontal: 22,
-    marginTop: 25,
-    marginBottom: 23,
-  },
-  heading: {
-    color: "#FFFFFF",
-    fontSize: 26,
-    fontWeight: "bold",
-  },
-  subtitle: {
-    color: "#8B9BB4",
-    fontSize: 13,
-    lineHeight: 21,
-    marginTop: 9,
-  },
-  preview: {
-    backgroundColor: "#1B293A",
-    marginHorizontal: 20,
-    padding: 20,
-    borderRadius: 20,
-    alignItems: "center",
+  phaseNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.sm,
+    backgroundColor: Palette.warningSoft,
     borderWidth: 1,
-    borderColor: "#2A3B4D",
-    marginBottom: 22,
+    borderColor: '#5B4523',
+    borderRadius: Radii.md,
+    padding: Space.md,
+    marginBottom: Space.lg,
+  },
+  phaseNoticeText: {
+    flex: 1,
+    color: '#FDE68A',
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  previewCard: {
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    padding: Space.xl,
+    alignItems: 'center',
+    marginBottom: Space.lg,
   },
   previewIcon: {
-    width: 85,
-    height: 85,
-    borderRadius: 25,
-    backgroundColor: "#263D4B",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 12,
+    width: 72,
+    height: 72,
+    borderRadius: Radii.lg,
+    backgroundColor: Palette.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Space.md,
   },
   previewTitle: {
-    color: "#FFFFFF",
-    fontSize: 17,
-    fontWeight: "bold",
+    color: Palette.text,
+    fontSize: 18,
+    fontWeight: '700',
   },
-  previewText: {
-    color: "#8B9BB4",
-    fontSize: 11,
-    marginTop: 7,
-    textAlign: "center",
+  previewSubtitle: {
+    color: Palette.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    marginTop: Space.xs,
   },
   scanFrame: {
-    height: 145,
-    width: "100%",
-    marginTop: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#172334",
-    borderRadius: 12,
+    width: '100%',
+    height: 156,
+    marginTop: Space.lg,
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: Radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Space.sm,
   },
   frameText: {
-    color: "#8494AA",
+    color: Palette.textMuted,
     fontSize: 12,
+    fontWeight: '500',
   },
   corner: {
-    position: "absolute",
-    width: 23,
-    height: 23,
-    borderColor: "#42D6BE",
+    position: 'absolute',
+    width: 24,
+    height: 24,
+    borderColor: Palette.primary,
   },
-  topLeft: {
-    top: 10,
-    left: 10,
-    borderTopWidth: 3,
-    borderLeftWidth: 3,
-  },
-  topRight: {
-    top: 10,
-    right: 10,
-    borderTopWidth: 3,
-    borderRightWidth: 3,
-  },
-  bottomLeft: {
-    bottom: 10,
-    left: 10,
-    borderBottomWidth: 3,
-    borderLeftWidth: 3,
-  },
-  bottomRight: {
-    bottom: 10,
-    right: 10,
-    borderBottomWidth: 3,
-    borderRightWidth: 3,
-  },
-  cameraButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#176B68",
-    marginHorizontal: 20,
-    padding: 17,
-    borderRadius: 16,
-    marginBottom: 12,
-  },
-  cameraIcon: {
-    fontSize: 25,
-    marginRight: 14,
-  },
-  galleryButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#1B293A",
+  topLeft: { top: 12, left: 12, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 6 },
+  topRight: { top: 12, right: 12, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 6 },
+  bottomLeft: { bottom: 12, left: 12, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 6 },
+  bottomRight: { bottom: 12, right: 12, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 6 },
+  primaryAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Palette.primaryDeep,
     borderWidth: 1,
-    borderColor: "#2A3B4D",
-    marginHorizontal: 20,
-    padding: 17,
-    borderRadius: 16,
+    borderColor: '#258782',
+    borderRadius: Radii.lg,
+    padding: Space.lg,
+    marginBottom: Space.md,
+    gap: Space.md,
   },
-  galleryIcon: {
-    fontSize: 25,
-    marginRight: 14,
+  secondaryAction: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Palette.surface,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    borderRadius: Radii.lg,
+    padding: Space.lg,
+    marginBottom: Space.lg,
+    gap: Space.md,
   },
-  buttonTitle: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "bold",
+  actionIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.md,
+    backgroundColor: 'rgba(11,18,32,0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  buttonSubtitle: {
-    color: "#A0AEC0",
-    fontSize: 10,
-    marginTop: 5,
-  },
-  arrow: {
-    color: "#42D6BE",
-    fontSize: 25,
-  },
-  infoBox: {
-    flexDirection: "row",
-    backgroundColor: "#1B293A",
-    marginHorizontal: 20,
-    marginTop: 20,
-    padding: 15,
-    borderRadius: 13,
-    gap: 10,
-  },
-  infoIcon: {
-    fontSize: 19,
-  },
-  infoText: {
-    color: "#A8B7CA",
-    fontSize: 11,
-    lineHeight: 18,
+  actionContent: {
     flex: 1,
   },
-  continueButton: {
-    backgroundColor: "#42D6BE",
-    marginHorizontal: 20,
-    marginTop: 25,
-    padding: 17,
-    borderRadius: 14,
-    alignItems: "center",
-  },
-  continueText: {
-    color: "#101827",
+  actionTitle: {
+    color: Palette.text,
     fontSize: 15,
-    fontWeight: "bold",
+    fontWeight: '700',
   },
-  footer: {
-    color: "#718096",
-    fontSize: 11,
-    textAlign: "center",
-    marginTop: 20,
-    marginBottom: 25,
+  actionSubtitle: {
+    color: Palette.textSecondary,
+    fontSize: 12,
+    marginTop: 2,
+  },
+  tipsCard: {
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    padding: Space.lg,
+    gap: Space.sm + 2,
+    marginBottom: Space.xl,
+  },
+  tipsTitle: {
+    color: Palette.text,
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  tipRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.sm,
+  },
+  tipText: {
+    flex: 1,
+    color: Palette.textMuted,
+    fontSize: 12,
+  },
+  manualButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Space.sm,
+    backgroundColor: Palette.primary,
+    paddingVertical: Space.lg,
+    borderRadius: Radii.md,
+  },
+  manualButtonText: {
+    color: Palette.primaryText,
+    fontSize: 15,
+    fontWeight: '700',
   },
 });

@@ -1,56 +1,121 @@
-# Welcome to your Expo app 👋
+# Smart Receipt Scanner
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A React Native / Expo mobile application for scanning receipts, extracting structured expense data, syncing securely to Supabase, tracking budgets, and analyzing spending habits.
 
-## Get started
+## Features
 
-1. Install dependencies
+### Completed — Day 1 (Foundation, UI, Navigation & Supabase Preparation)
+- **Clean Expo Router Architecture** with safe-area layouts, dark-navy/teal personal finance design system, and global `ErrorBoundary`.
+- **Reusable UI Components**: `BottomNav` (with Ionicons & safe-area support), `ScreenHeader`, `BackendStatusBanner`, `LoadingState`, `EmptyState`, and `ErrorState`.
+- **Full Screen Suite**:
+  - Dashboard (`src/app/index.tsx`) — real totals, monthly budget progress bar, quick actions, recent expenses.
+  - Receipt Scanner (`src/app/scanner.tsx`) — Day 1 polished scanner UI shell (real camera/gallery/OCR scheduled for Day 2).
+  - Add / Review Receipt (`src/app/review.tsx`) — full receipt form with merchant, date, receipt #, currency, category, subtotal, tax, total, line items, validation cross-checks, duplicate-submission prevention.
+  - Receipt History (`src/app/history.tsx`) — search, category filtering, sorting, pull-to-refresh.
+  - Expense Details (`src/app/expense/[id].tsx`) — signed image preview, breakdown, line items, edit, delete with confirmation.
+  - Analytics (`src/app/analytics.tsx`) — live Week/Month/Year calculations, interactive selectable bar chart, category breakdown, spending insights.
+  - Budgets (`src/app/budgets.tsx`) — monthly & category budget CRUD, progress tracking, threshold alerts.
+  - Profile (`src/app/profile.tsx`), Settings (`src/app/settings.tsx`), Authentication (`src/app/auth.tsx`).
+- **Supabase Preparation (Backend Connection Pending Credentials)**:
+  - SQL migrations with Row Level Security (RLS) on all tables & private storage bucket policies.
+  - Encrypted session storage using `expo-secure-store` (with automatic chunking for values > 2048 bytes).
+  - `.env.example` template with placeholders only.
+  - Typed services (`authService`, `receiptService`, `categoryService`, `budgetService`).
 
-   ```bash
-   npm install
-   ```
+### Planned — Day 2
+- Real camera capture, gallery selection, image preview/retake & quality validation.
+- Real OCR engine integration compatible with Expo SDK 58 (with development build configuration).
+- Structured receipt parsing (merchant, date, receipt #, currency, subtotal, tax, total, line items).
+- End-to-end receipt image upload & database sync testing.
 
-2. Start the app
+### Planned — Day 3
+- Final analytics, budget alerts & receipt management hardening.
+- Comprehensive unit, integration, typecheck, lint & build verification.
+- Final delivery polish.
 
-   ```bash
-   npx expo start
-   ```
+## Technology Stack
+- **Framework**: React Native `0.88.1`, Expo SDK `58`, React `19.3`
+- **Language**: TypeScript `6` (strict mode)
+- **Navigation**: Expo Router (file-based routing in `src/app/`)
+- **Backend**: Supabase (`@supabase/supabase-js`, PostgreSQL, Auth, Storage, RLS)
+- **Secure Storage**: `expo-secure-store`
+- **Icons**: `@expo/vector-icons` (Ionicons)
 
-In the output, you'll find options to open the app in a
+## Project Structure
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```text
+src/
+  app/
+    _layout.tsx          # Root Stack + SafeAreaProvider + ErrorBoundary + Contexts
+    index.tsx            # Dashboard
+    scanner.tsx          # Receipt Scanner
+    review.tsx           # Review / Add / Edit Receipt
+    history.tsx          # Expense History (search, filter, sort)
+    analytics.tsx        # Real-data Analytics & interactive charts
+    budgets.tsx          # Budget management
+    profile.tsx          # User profile & account summary
+    settings.tsx         # Currency, backend & OCR status
+    auth.tsx             # Supabase email/password auth
+    expense/[id].tsx     # Expense details
+    explore.tsx          # Redirects to /
+  components/            # Reusable UI components
+  constants/             # Design tokens (design.ts) & template theme
+  context/               # AuthContext, ExpenseContext
+  lib/                   # Supabase client & encrypted storage adapter
+  services/              # Typed Supabase data services
+  types/                 # Shared TypeScript interfaces
+  utils/                 # Currency/date formatting, validation, analytics math
+supabase/
+  migrations/
+    001_initial_schema.sql
+    002_seed_categories.sql
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Installation & Development Commands
 
-### Other setup steps
+```bash
+npm install
+npx expo start          # Start Expo dev server
+npx tsc --noEmit        # TypeScript strict typecheck
+npx expo lint           # Lint check
+npx expo-doctor         # Dependency & config diagnostics
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Supabase Setup
 
-## Learn more
+1. Create a new project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor** and execute:
+   - `supabase/migrations/001_initial_schema.sql`
+   - `supabase/migrations/002_seed_categories.sql`
+3. In **Project Settings → API**, copy:
+   - **Project URL**
+   - **Publishable Key** (or legacy `anon` public key)
+4. Copy `.env.example` to `.env`:
+   ```bash
+   cp .env.example .env
+   ```
+5. Fill in `.env`:
+   ```env
+   EXPO_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+   EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY
+   ```
+6. Restart the Expo dev server (`npx expo start -c`).
 
-To learn more about developing your project with Expo, look at the following resources:
+### Security Notes
+- **Never** commit `.env` to Git (explicitly listed in `.gitignore`).
+- **Never** place `service_role` or secret keys inside the mobile app or `EXPO_PUBLIC_*` variables.
+- All database tables (`profiles`, `categories`, `receipts`, `receipt_items`, `budgets`) enforce **Row Level Security** scoped to `auth.uid()`.
+- Receipt images are stored in a **private** `receipts` bucket scoped to `<user_id>/...` and served via short-lived signed URLs.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Database Schema Summary
 
-## Join the community
+- `profiles` — User display name, default currency, budget alert threshold.
+- `categories` — Shared default categories (`user_id IS NULL`) plus user-created categories.
+- `receipts` — Core expense records with merchant, date, receipt #, currency, subtotal, tax, total, OCR metadata, `image_path`, and idempotency `client_request_id`.
+- `receipt_items` — Individual line items linked to `receipts(id)`.
+- `budgets` — Overall monthly (`category_id IS NULL`) or per-category budgets with alert thresholds.
 
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+## Known Limitations (End of Day 1)
+- Supabase credentials are **not yet configured**; auth, cloud storage, and live receipt syncing are pending user project setup.
+- Real camera capture, gallery selection, and OCR extraction will be implemented in **Day 2**.
+- ESLint is pending configuration if not yet initialized in the project.
