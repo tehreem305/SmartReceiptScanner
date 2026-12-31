@@ -6,10 +6,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import { Palette, Radii, Space } from '@/constants/design';
 import { useAuth } from '@/context/AuthContext';
+import { getOcrAvailability } from '@/services/ocrService';
 import { CurrencyCode, SUPPORTED_CURRENCIES } from '@/types/receipt';
 
 export default function SettingsScreen() {
   const { isConfigured, user, defaultCurrency, savePreferences } = useAuth();
+  const ocrAvailability = getOcrAvailability();
 
   const handleCurrencyChange = async (code: CurrencyCode) => {
     try {
@@ -51,11 +53,17 @@ export default function SettingsScreen() {
         {/* OCR Status */}
         <View style={styles.card}>
           <View style={styles.rowHeader}>
-            <Ionicons name="scan-outline" size={20} color={Palette.primary} />
+            <Ionicons
+              name={ocrAvailability.available ? 'checkmark-circle' : 'scan-outline'}
+              size={20}
+              color={ocrAvailability.available ? Palette.success : Palette.warning}
+            />
             <Text style={styles.cardTitle}>Receipt OCR Engine</Text>
           </View>
           <Text style={styles.bodyText}>
-            Real camera capture, gallery import, and on-device OCR extraction are scheduled for Day 2. Native OCR requires an Expo development build (`npx expo run:android` / `eas build --profile development`).
+            {ocrAvailability.available
+              ? `${ocrAvailability.engine} is active on this device using expo-text-extractor (on-device Google ML Kit / Apple Vision).`
+              : ocrAvailability.reason}
           </Text>
         </View>
 

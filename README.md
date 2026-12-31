@@ -22,11 +22,19 @@ A React Native / Expo mobile application for scanning receipts, extracting struc
   - `.env.example` template with placeholders only.
   - Typed services (`authService`, `receiptService`, `categoryService`, `budgetService`).
 
-### Planned — Day 2
-- Real camera capture, gallery selection, image preview/retake & quality validation.
-- Real OCR engine integration compatible with Expo SDK 58 (with development build configuration).
-- Structured receipt parsing (merchant, date, receipt #, currency, subtotal, tax, total, line items).
-- End-to-end receipt image upload & database sync testing.
+### Completed — Day 2 (Camera, Gallery, Real On-Device OCR & Receipt Extraction)
+- **Camera & Gallery Capture** (`src/app/scanner.tsx`) using `expo-image-picker` with runtime permission checks, denied-permission Settings recovery, image preview, 90° rotation (`expo-image-manipulator`), retake/replace, and image resolution quality validation.
+- **Real On-Device OCR Engine** (`src/services/ocrService.ts`) using `expo-text-extractor` (**Google ML Kit** on Android, **Apple Vision** on iOS) — zero mock/fake OCR, zero cloud API keys required. Lazy-loaded safely so Expo Go never crashes on startup.
+- **Structured Receipt Parser** (`src/utils/receiptParser.ts`) extracting merchant name, purchase date (multiple formats → ISO), receipt/invoice number, currency (PKR, USD, EUR, GBP, AED, SAR, INR, CAD), subtotal, tax, total, and line items with validation warnings.
+- **Receipt Review Flow** (`src/app/review.tsx`) showing captured image preview, expandable raw OCR text, extraction warnings, fully editable extracted fields & line items, and private Supabase Storage upload on save.
+- **Development Build Config**: Added `eas.json` (`development`, `preview`, `production` profiles) and camera/photo permissions + `expo-image-picker` plugin in `app.json`.
+
+> **Important (OCR in Expo Go vs Development Build):** Native on-device OCR (`expo-text-extractor`) does **not** run inside standard Expo Go. To test real OCR on a physical device, create a development build:
+> ```bash
+> npx eas-cli@latest build --profile development --platform android
+> # OR locally with Android SDK:
+> npx expo run:android
+> ```
 
 ### Planned — Day 3
 - Final analytics, budget alerts & receipt management hardening.
