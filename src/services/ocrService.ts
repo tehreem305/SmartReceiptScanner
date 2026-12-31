@@ -1,4 +1,6 @@
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Platform } from 'react-native';
 import { OCRResult } from '@/types/receipt';
 import { parseReceiptLines } from '@/utils/receiptParser';
@@ -14,10 +16,17 @@ interface TextExtractorModule {
   extractTextFromImage: (uri: string) => Promise<string[]>;
 }
 
+function isExpoGo(): boolean {
+  return Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+}
+
 function loadTextExtractor(): TextExtractorModule | null {
-  if (Platform.OS === 'web') return null;
+  if (Platform.OS === 'web' || isExpoGo()) return null;
   try {
-    // Lazy load so Expo Go / Web never crash if the native module isn't compiled in
+    // Probe with requireOptionalNativeModule first so missing native binaries never throw
+    const nativeMod = requireOptionalNativeModule('ExpoTextExtractor');
+    if (!nativeMod) return null;
+
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('expo-text-extractor') as Partial<TextExtractorModule>;
     if (typeof mod?.extractTextFromImage === 'function') {

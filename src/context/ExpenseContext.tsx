@@ -5,6 +5,7 @@ import {
   createReceipt,
   deleteReceipt,
   fetchReceipts,
+  removeReceiptImage,
   updateReceipt,
   uploadReceiptImage,
 } from '@/services/receiptService';
@@ -104,10 +105,12 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
 
       submitLockRef.current = true;
       setSubmitting(true);
+      let uploadedNewImagePath: string | null = null;
       try {
         let imagePath = draft.image_path ?? null;
         if (!imagePath && draft.image_uri) {
           imagePath = await uploadReceiptImage(user.id, draft.image_uri);
+          uploadedNewImagePath = imagePath;
         }
 
         const saved = await createReceipt({
@@ -118,6 +121,11 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
 
         setReceipts((prev) => [saved, ...prev.filter((r) => r.id !== saved.id)]);
         return saved;
+      } catch (err) {
+        if (uploadedNewImagePath) {
+          await removeReceiptImage(uploadedNewImagePath);
+        }
+        throw err;
       } finally {
         submitLockRef.current = false;
         setSubmitting(false);

@@ -1,8 +1,21 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabase } from '@/lib/supabase';
 import { Receipt, ReceiptDraft, ReceiptItem } from '@/types/receipt';
 import { createClientRequestId, parseNumericInput } from '@/utils/format';
 
 const RECEIPT_BUCKET = 'receipts';
+
+async function requireAuthenticatedUserId(supabase: SupabaseClient): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  if (data.session?.user?.id) {
+    return data.session.user.id;
+  }
+  const { data: refreshed, error } = await supabase.auth.refreshSession();
+  if (error || !refreshed.session?.user?.id) {
+    throw new Error('Your session has expired. Please sign in again.');
+  }
+  return refreshed.session.user.id;
+}
 
 function normalizeReceipt(row: any): Receipt {
   const rawItems: ReceiptItem[] = Array.isArray(row.receipt_items)
@@ -88,7 +101,8 @@ export async function createReceipt(params: {
   clientRequestId?: string;
 }): Promise<Receipt> {
   const supabase = requireSupabase();
-  const { userId, draft } = params;
+  const activeUserId = await requireAuthenticatedUserId(supabase);
+  const { draft } = params;
   const totalAmount = parseNumericInput(draft.total_amount);
   if (totalAmount === null || totalAmount < 0) {
     throw new Error('Invalid total amount.');
@@ -101,7 +115,7 @@ export async function createReceipt(params: {
   const { data: inserted, error: insertError } = await supabase
     .from('receipts')
     .insert({
-      user_id: userId,
+      user_id: activeUserId,
       category_id: draft.category_id,
       merchant_name: draft.merchant_name.trim(),
       receipt_number: draft.receipt_number.trim() || null,
@@ -216,13 +230,17 @@ export async function deleteReceipt(receipt: Pick<Receipt, 'id' | 'image_path'>)
   }
 }
 
-export async function uploadReceiptImage(userId: string, localUri: string): Promise<string> {
+export async function uploadReceiptImage(_userId: string, localUri: string): Promise<string> {
   const supabase = requireSupabase();
+  const activeUserId = await requireAuthenticatedUserId(supabase);
   const response = await fetch(localUri);
   if (!response.ok) {
     throw new Error('Could not read the selected receipt image.');
   }
   const arrayBuffer = await response.arrayBuffer();
+  if (!arrayBuffer || arrayBuffer.byteLength === 0) {
+    throw new Error('Selected receipt image is empty or unreadable.');
+  }
   const extMatch = /\.([a-zA-Z0-9]+)(?:\?.*)?$/.exec(localUri);
   const rawExt = (extMatch?.[1] ?? 'jpg').toLowerCase();
   const ext = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'].includes(rawExt) ? rawExt : 'jpg';
@@ -237,7 +255,7 @@ export async function uploadReceiptImage(userId: string, localUri: string): Prom
             ? 'image/heif'
             : 'image/jpeg';
 
-  const filePath = `${userId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const filePath = `${activeUserId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
 
   const { error } = await supabase.storage.from(RECEIPT_BUCKET).upload(filePath, arrayBuffer, {
     contentType,
@@ -246,6 +264,11 @@ export async function uploadReceiptImage(userId: string, localUri: string): Prom
 
   if (error) throw new Error(`Image upload failed: ${error.message}`);
   return filePath;
+}
+
+export async function removeReceiptImage(imagePath: string): Promise<void> {
+  const supabase = requireSupabase();
+  await supabase.storage.from(RECEIPT_BUCKET).remove([imagePath]).catch(() => {});
 }
 
 export async function getReceiptSignedUrl(imagePath: string): Promise<string | null> {
