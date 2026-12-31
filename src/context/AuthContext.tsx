@@ -54,7 +54,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!supabase) {
-      setLoading(false);
       return;
     }
 
@@ -107,11 +106,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
   }, []);
 
+  const userId = session?.user?.id ?? null;
+
   const refreshProfile = useCallback(async () => {
-    if (session?.user?.id) {
-      await loadProfile(session.user.id);
+    if (userId) {
+      await loadProfile(userId);
     }
-  }, [session?.user?.id, loadProfile]);
+  }, [userId, loadProfile]);
 
   const savePreferences = useCallback(
     async (updates: {
@@ -122,11 +123,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (updates.default_currency) {
         setLocalCurrency(updates.default_currency);
       }
-      if (!session?.user?.id) return;
-      const updated = await updateUserProfile(session.user.id, updates);
+      if (!userId) return;
+      const updated = await updateUserProfile(userId, updates);
       setProfile(updated);
     },
-    [session?.user?.id]
+    [userId]
   );
 
   const value = useMemo<AuthContextValue>(

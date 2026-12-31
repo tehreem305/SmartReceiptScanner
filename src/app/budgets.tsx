@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -15,7 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackendStatusBanner } from '@/components/BackendStatusBanner';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { EmptyState } from '@/components/StateViews';
+import { EmptyState, ErrorState, LoadingState } from '@/components/StateViews';
 import { Palette, Radii, Space } from '@/constants/design';
 import { useAuth } from '@/context/AuthContext';
 import { useExpenses } from '@/context/ExpenseContext';
@@ -27,7 +28,7 @@ import { validateBudgetAmount } from '@/utils/validation';
 export default function BudgetsScreen() {
   const router = useRouter();
   const { user, isConfigured, defaultCurrency } = useAuth();
-  const { budgets, receipts, categories, upsertBudget, removeBudget } = useExpenses();
+  const { budgets, receipts, categories, loading, refreshing, error, refreshAll, upsertBudget, removeBudget } = useExpenses();
 
   const currentMonth = getCurrentMonthISO();
   const [modalVisible, setModalVisible] = useState(false);
@@ -41,6 +42,12 @@ export default function BudgetsScreen() {
     () => computeBudgetProgress(budgets, receipts),
     [budgets, receipts]
   );
+
+  const budgetAlerts = useMemo(() => {
+    const exceeded = progressList.filter((p) => p.status === 'exceeded').length;
+    const warning = progressList.filter((p) => p.status === 'warning').length;
+    return { exceeded, warning };
+  }, [progressList]);
 
   const openCreateModal = () => {
     if (!isConfigured || !user) {
@@ -87,7 +94,11 @@ export default function BudgetsScreen() {
       });
       setModalVisible(false);
     } catch (err) {
-      Alert.alert('Budget Save Failed', err instanceof Error ? err.message : 'Unable to save budget.');
+      const raw = err instanceof Error ? err.message : 'Unable to save budget.';
+      const friendly = raw.includes('idx_budgets_user_month_category') || raw.toLowerCase().includes('duplicate key')
+        ? 'A budget for this scope and month already exists. Edit the existing budget instead.'
+        : raw;
+      Alert.alert('Budget Save Failed', friendly);
     } finally {
       setSaving(false);
     }
@@ -127,10 +138,58 @@ export default function BudgetsScreen() {
         }
       />
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => void refreshAll({ silent: true })}
+            tintColor={Palette.primary}
+            colors={[Palette.primary]}
+          />
+        }
+      >
         <BackendStatusBanner compact />
 
-        {progressList.length === 0 ? (
+        {progressList.length > 0 && (budgetAlerts.exceeded > 0 || budgetAlerts.warning > 0) ? (
+          <View
+            style={[
+              styles.alertSummary,
+              {
+                backgroundColor:
+                  budgetAlerts.exceeded > 0 ? Palette.dangerSoft : Palette.warningSoft,
+                borderColor: budgetAlerts.exceeded > 0 ? '#5C2D36' : '#5B4523',
+              },
+            ]}
+          >
+            <Ionicons
+              name={budgetAlerts.exceeded > 0 ? 'alert-circle' : 'warning'}
+              size={18}
+              color={budgetAlerts.exceeded > 0 ? Palette.danger : Palette.warning}
+            />
+            <Text
+              style={[
+                styles.alertSummaryText,
+                { color: budgetAlerts.exceeded > 0 ? '#FCA5A5' : '#FDE68A' },
+              ]}
+            >
+              {budgetAlerts.exceeded > 0
+                ? `${budgetAlerts.exceeded} budget${budgetAlerts.exceeded === 1 ? '' : 's'} exceeded`
+                : ''}
+              {budgetAlerts.exceeded > 0 && budgetAlerts.warning > 0 ? ' • ' : ''}
+              {budgetAlerts.warning > 0
+                ? `${budgetAlerts.warning} approaching limit`
+                : ''}
+            </Text>
+          </View>
+        ) : null}
+
+        {loading ? (
+          <LoadingState label="Loading budgets..." />
+        ) : error ? (
+          <ErrorState message={error} onRetry={() => void refreshAll()} />
+        ) : progressList.length === 0 ? (
           <EmptyState
             icon="pie-chart-outline"
             title="No budgets configured"
@@ -205,6 +264,12 @@ export default function BudgetsScreen() {
                         : `${formatCurrency(item.remaining, item.budget.currency)} remaining`}
                   </Text>
                 </View>
+
+                {item.hasMixedCurrencies ? (
+                  <Text style={styles.mixedCurrencyNote}>
+                    Note: Some receipts in this month use a different currency than {item.budget.currency}.
+                  </Text>
+                ) : null}
               </View>
             );
           })
@@ -335,6 +400,18 @@ const styles = StyleSheet.create({
   progressFill: { height: '100%', borderRadius: Radii.pill },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: Space.sm + 2 },
   statusText: { fontSize: 11, fontWeight: '600', flex: 1 },
+  alertSummary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.sm,
+    marginHorizontal: Space.xl,
+    marginBottom: Space.md,
+    padding: Space.md,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+  },
+  alertSummaryText: { fontSize: 12, fontWeight: '700', flex: 1 },
+  mixedCurrencyNote: { color: Palette.warning, fontSize: 10, marginTop: Space.xs + 2 },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.65)',

@@ -89,7 +89,10 @@ export function ExpenseProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (authLoading) return;
-    void refreshAll();
+    const timer = setTimeout(() => {
+      void refreshAll();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [authLoading, refreshAll]);
 
   const addReceipt = useCallback(

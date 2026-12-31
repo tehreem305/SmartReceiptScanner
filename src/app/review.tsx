@@ -35,10 +35,9 @@ export default function ReviewScreen() {
     [params.editId, receipts]
   );
 
-  const scanPayloadRef = useRef(
+  const [scanPayload] = useState(() =>
     existingReceipt ? null : consumeScanSession()
   );
-  const scanPayload = scanPayloadRef.current;
   const ocr = scanPayload?.ocrResult ?? null;
 
   const isEditing = Boolean(existingReceipt);

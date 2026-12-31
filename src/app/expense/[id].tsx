@@ -15,7 +15,9 @@ export default function ExpenseDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { receipts, removeReceipt } = useExpenses();
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [resolvedImage, setResolvedImage] = useState<{ path: string; url: string | null } | null>(
+    null
+  );
   const [deleting, setDeleting] = useState(false);
 
   const receipt = useMemo(
@@ -23,18 +25,21 @@ export default function ExpenseDetailScreen() {
     [id, receipts]
   );
 
+  const imageUrl =
+    receipt?.image_path && resolvedImage?.path === receipt.image_path ? resolvedImage.url : null;
+
   useEffect(() => {
     let active = true;
-    if (!receipt?.image_path) {
-      setImageUrl(null);
+    const path = receipt?.image_path;
+    if (!path) {
       return;
     }
-    getReceiptSignedUrl(receipt.image_path)
+    getReceiptSignedUrl(path)
       .then((url) => {
-        if (active) setImageUrl(url);
+        if (active) setResolvedImage({ path, url });
       })
       .catch(() => {
-        if (active) setImageUrl(null);
+        if (active) setResolvedImage({ path, url: null });
       });
     return () => {
       active = false;

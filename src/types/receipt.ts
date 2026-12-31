@@ -103,6 +103,7 @@ export interface BudgetProgress {
   remaining: number;
   percentUsed: number;
   status: 'healthy' | 'warning' | 'exceeded';
+  hasMixedCurrencies?: boolean;
 }
 
 export interface OCRResult {

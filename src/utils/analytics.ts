@@ -9,6 +9,15 @@ import {
   Receipt,
 } from '@/types/receipt';
 
+function safeAmount(value: unknown): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : 0;
+}
+
+function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
 function parseISODateLocal(isoDate: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(isoDate.trim());
   if (!match) return null;
@@ -80,7 +89,7 @@ export function computeAnalytics(
   for (const r of receipts) {
     const dt = parseISODateLocal(r.purchase_date);
     if (!dt) continue;
-    const amount = Number(r.total_amount) || 0;
+    const amount = safeAmount(r.total_amount);
     if (dt >= periodStart && dt <= periodEnd) {
       currentReceipts.push(r);
     } else if (dt >= prevStart && dt <= prevEnd) {
@@ -88,10 +97,13 @@ export function computeAnalytics(
     }
   }
 
-  const total = currentReceipts.reduce((sum, r) => sum + (Number(r.total_amount) || 0), 0);
+  previousPeriodTotal = round2(previousPeriodTotal);
+  const total = round2(currentReceipts.reduce((sum, r) => sum + safeAmount(r.total_amount), 0));
   const changePercent =
-    previousPeriodTotal > 0 ? ((total - previousPeriodTotal) / previousPeriodTotal) * 100 : null;
-  const dailyAverage = total / Math.max(1, daysInPeriod);
+    previousPeriodTotal > 0
+      ? round2(((total - previousPeriodTotal) / previousPeriodTotal) * 100)
+      : null;
+  const dailyAverage = round2(total / Math.max(1, daysInPeriod));
 
   // Build chart buckets
   const bars: BarDatum[] = [];
@@ -203,37 +215,55 @@ export function computeBudgetProgress(
   budgets: Budget[],
   receipts: Receipt[]
 ): BudgetProgress[] {
-  return budgets.map((budget) => {
-    const monthPrefix = budget.month.slice(0, 7); // YYYY-MM
-    const spent = receipts
-      .filter((r) => {
+  const statusRank: Record<BudgetProgress['status'], number> = {
+    exceeded: 0,
+    warning: 1,
+    healthy: 2,
+  };
+
+  return budgets
+    .map((budget) => {
+      const monthPrefix = budget.month.slice(0, 7); // YYYY-MM
+      const matching = receipts.filter((r) => {
         if (!r.purchase_date.startsWith(monthPrefix)) return false;
         if (budget.category_id === null) return true;
         return r.category_id === budget.category_id;
-      })
-      .reduce((sum, r) => sum + (Number(r.total_amount) || 0), 0);
+      });
 
-    const limit = Number(budget.amount) || 0;
-    const remaining = limit - spent;
-    const percentUsed = limit > 0 ? (spent / limit) * 100 : 0;
+      const hasMixedCurrencies = matching.some((r) => r.currency !== budget.currency);
+      const spent = round2(
+        matching.reduce((sum, r) => sum + safeAmount(r.total_amount), 0)
+      );
 
-    let status: BudgetProgress['status'] = 'healthy';
-    if (percentUsed >= 100) status = 'exceeded';
-    else if (percentUsed >= budget.alert_threshold_percent) status = 'warning';
+      const limit = safeAmount(budget.amount);
+      const remaining = round2(limit - spent);
+      const percentUsed = limit > 0 ? round2((spent / limit) * 100) : 0;
 
-    return {
-      budget,
-      spent,
-      remaining,
-      percentUsed,
-      status,
-    };
-  });
+      let status: BudgetProgress['status'] = 'healthy';
+      if (percentUsed >= 100) status = 'exceeded';
+      else if (percentUsed >= budget.alert_threshold_percent) status = 'warning';
+
+      return {
+        budget,
+        spent,
+        remaining,
+        percentUsed,
+        status,
+        hasMixedCurrencies,
+      };
+    })
+    .sort((a, b) => {
+      const rankDiff = statusRank[a.status] - statusRank[b.status];
+      if (rankDiff !== 0) return rankDiff;
+      return b.percentUsed - a.percentUsed;
+    });
 }
 
 export function getMonthSpendTotal(receipts: Receipt[], monthISO: string): number {
   const prefix = monthISO.slice(0, 7);
-  return receipts
-    .filter((r) => r.purchase_date.startsWith(prefix))
-    .reduce((sum, r) => sum + (Number(r.total_amount) || 0), 0);
+  return round2(
+    receipts
+      .filter((r) => r.purchase_date.startsWith(prefix))
+      .reduce((sum, r) => sum + safeAmount(r.total_amount), 0)
+  );
 }

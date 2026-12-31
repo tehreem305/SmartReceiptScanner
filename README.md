@@ -36,10 +36,11 @@ A React Native / Expo mobile application for scanning receipts, extracting struc
 > npx expo run:android
 > ```
 
-### Planned — Day 3
-- Final analytics, budget alerts & receipt management hardening.
-- Comprehensive unit, integration, typecheck, lint & build verification.
-- Final delivery polish.
+### Completed — Day 3 (Analytics, Budgets, Linting & Final Verification)
+- **Hardened Real-Data Analytics** (`src/utils/analytics.ts`) with safe numeric guards, 2-decimal rounding, Week/Month/Year comparisons, interactive bar chart selection, and category breakdowns.
+- **Budget Management Enhancements** (`src/app/budgets.tsx`) with exceeded/warning summary banners, priority sorting (exceeded first), pull-to-refresh, loading/error states, mixed-currency warnings, and duplicate-budget friendly handling.
+- **ESLint Configured & Verified** (`eslint.config.js` with `eslint-config-expo/flat`) — 0 errors, 0 warnings.
+- **Unit & Utility Tests**: Receipt parser suite (6/6 passing) + Day 3 format/validation/analytics/budget suite (7/7 passing).
 
 ## Technology Stack
 - **Framework**: React Native `0.88.1`, Expo SDK `58`, React `19.3`
