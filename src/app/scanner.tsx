@@ -169,10 +169,17 @@ export default function ScannerScreen() {
 
     try {
       setProcessingLabel('Optimizing receipt image...');
-      const prepared = await prepareReceiptImage(selectedImage.uri, {
-        maxWidth: 1600,
-        width: selectedImage.width,
-      });
+      let workingUri = selectedImage.uri;
+      try {
+        const prepared = await prepareReceiptImage(selectedImage.uri, {
+          maxWidth: 2000,
+          width: selectedImage.width,
+        });
+        workingUri = prepared.uri;
+      } catch {
+        // If preprocessing/compression fails on an Android gallery/content URI, fall back to original image
+        workingUri = selectedImage.uri;
+      }
 
       if (!ocrAvailability.available) {
         setProcessing(false);
@@ -187,7 +194,7 @@ export default function ScannerScreen() {
               text: 'Attach & Review Manually',
               onPress: () => {
                 setScanSession({
-                  imageUri: prepared.uri,
+                  imageUri: workingUri,
                   ocrResult: null,
                   createdAt: Date.now(),
                 });
@@ -200,10 +207,10 @@ export default function ScannerScreen() {
       }
 
       setProcessingLabel(`Extracting text with ${ocrAvailability.engine}...`);
-      const ocrResult = await runReceiptOcr(prepared.uri);
+      const ocrResult = await runReceiptOcr(workingUri);
 
       setScanSession({
-        imageUri: prepared.uri,
+        imageUri: workingUri,
         ocrResult,
         createdAt: Date.now(),
       });

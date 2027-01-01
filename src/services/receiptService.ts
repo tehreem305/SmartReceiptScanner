@@ -1,9 +1,36 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { requireSupabase } from '@/lib/supabase';
 import { Receipt, ReceiptDraft, ReceiptItem } from '@/types/receipt';
 import { createClientRequestId, parseNumericInput } from '@/utils/format';
 
 const RECEIPT_BUCKET = 'receipts';
+const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function decodeBase64ToBytes(base64: string): Uint8Array {
+  const cleaned = base64.replace(/^data:[^;]+;base64,/, '').replace(/[\r\n\s]/g, '');
+  const padding = cleaned.endsWith('==') ? 2 : cleaned.endsWith('=') ? 1 : 0;
+  const outputLength = Math.floor((cleaned.length * 3) / 4) - padding;
+  const bytes = new Uint8Array(Math.max(0, outputLength));
+
+  let byteIndex = 0;
+  for (let i = 0; i < cleaned.length; i += 4) {
+    const c1 = BASE64_CHARS.indexOf(cleaned[i]);
+    const c2 = BASE64_CHARS.indexOf(cleaned[i + 1]);
+    const c3 = cleaned[i + 2] === '=' ? -1 : BASE64_CHARS.indexOf(cleaned[i + 2]);
+    const c4 = cleaned[i + 3] === '=' ? -1 : BASE64_CHARS.indexOf(cleaned[i + 3]);
+    if (c1 < 0 || c2 < 0) break;
+
+    bytes[byteIndex++] = (c1 << 2) | (c2 >> 4);
+    if (c3 >= 0 && byteIndex < bytes.length) {
+      bytes[byteIndex++] = ((c2 & 15) << 4) | (c3 >> 2);
+    }
+    if (c4 >= 0 && byteIndex < bytes.length) {
+      bytes[byteIndex++] = ((c3 & 3) << 6) | c4;
+    }
+  }
+  return bytes;
+}
 
 async function requireAuthenticatedUserId(supabase: SupabaseClient): Promise<string> {
   const { data } = await supabase.auth.getSession();
@@ -230,17 +257,68 @@ export async function deleteReceipt(receipt: Pick<Receipt, 'id' | 'image_path'>)
   }
 }
 
+async function readLocalUriAsBytes(localUri: string): Promise<ArrayBuffer | Uint8Array> {
+  // 1. XMLHttpRequest handles Android file:// and content:// URIs reliably.
+  // Check byteLength instead of `instanceof ArrayBuffer` (safe across Hermes realms).
+  try {
+    const buffer = await new Promise<ArrayBuffer | Uint8Array>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.onload = () => {
+        const resp = xhr.response as ArrayBuffer | Uint8Array | null;
+        const okStatus = xhr.status === 200 || xhr.status === 0;
+        if (okStatus && resp && typeof resp.byteLength === 'number' && resp.byteLength > 0) {
+          resolve(resp);
+        } else {
+          reject(new Error(`Image read failed with status ${xhr.status}`));
+        }
+      };
+      xhr.onerror = () => reject(new Error('Network/file error while reading receipt image.'));
+      xhr.responseType = 'arraybuffer';
+      xhr.open('GET', localUri, true);
+      xhr.send(null);
+    });
+    if (buffer.byteLength > 0) return buffer;
+  } catch {
+    // Fallback to fetch below
+  }
+
+  // 2. fetch() fallback
+  try {
+    const response = await fetch(localUri);
+    if (response.ok || response.status === 0) {
+      const arrayBuffer = await response.arrayBuffer();
+      if (arrayBuffer && arrayBuffer.byteLength > 0) {
+        return arrayBuffer;
+      }
+    }
+  } catch {
+    // Fallback to ImageManipulator base64 below
+  }
+
+  // 3. Final Android-safe fallback via ImageManipulator base64 encoding
+  try {
+    const context = ImageManipulator.manipulate(localUri);
+    const rendered = await context.renderAsync();
+    const saved = await rendered.saveAsync({
+      compress: 0.85,
+      format: SaveFormat.JPEG,
+      base64: true,
+    });
+    if (saved.base64) {
+      const bytes = decodeBase64ToBytes(saved.base64);
+      if (bytes.byteLength > 0) return bytes;
+    }
+  } catch {
+    // Exhausted all readers
+  }
+
+  throw new Error('Could not read the selected receipt image. Please retake or pick it from your gallery again.');
+}
+
 export async function uploadReceiptImage(_userId: string, localUri: string): Promise<string> {
   const supabase = requireSupabase();
   const activeUserId = await requireAuthenticatedUserId(supabase);
-  const response = await fetch(localUri);
-  if (!response.ok) {
-    throw new Error('Could not read the selected receipt image.');
-  }
-  const arrayBuffer = await response.arrayBuffer();
-  if (!arrayBuffer || arrayBuffer.byteLength === 0) {
-    throw new Error('Selected receipt image is empty or unreadable.');
-  }
+  const fileBytes = await readLocalUriAsBytes(localUri);
   const extMatch = /\.([a-zA-Z0-9]+)(?:\?.*)?$/.exec(localUri);
   const rawExt = (extMatch?.[1] ?? 'jpg').toLowerCase();
   const ext = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif'].includes(rawExt) ? rawExt : 'jpg';
@@ -257,7 +335,7 @@ export async function uploadReceiptImage(_userId: string, localUri: string): Pro
 
   const filePath = `${activeUserId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
 
-  const { error } = await supabase.storage.from(RECEIPT_BUCKET).upload(filePath, arrayBuffer, {
+  const { error } = await supabase.storage.from(RECEIPT_BUCKET).upload(filePath, fileBytes, {
     contentType,
     upsert: false,
   });

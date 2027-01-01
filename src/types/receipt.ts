@@ -116,6 +116,7 @@ export interface OCRResult {
   currency: CurrencyCode | null;
   subtotal: number | null;
   tax: number | null;
+  discount?: number | null;
   totalAmount: number | null;
   items: ReceiptItem[];
   warnings: string[];

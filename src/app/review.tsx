@@ -81,9 +81,20 @@ export default function ReviewScreen() {
         ? String(ocr.totalAmount)
         : ''
   );
-  const [notes, setNotes] = useState(existingReceipt?.notes ?? '');
+  const [notes, setNotes] = useState(
+    existingReceipt?.notes ??
+      (ocr?.discount && ocr.discount > 0
+        ? `Discount: ${getCurrencySymbol(ocr.currency ?? defaultCurrency)} ${ocr.discount.toFixed(2)}`
+        : '')
+  );
   const [items, setItems] = useState<ReceiptItem[]>(
     existingReceipt?.items ?? ocr?.items ?? []
+  );
+  const [itemQtyDrafts, setItemQtyDrafts] = useState<string[]>(() =>
+    (existingReceipt?.items ?? ocr?.items ?? []).map((it) => String(it.quantity ?? 1))
+  );
+  const [itemPriceDrafts, setItemPriceDrafts] = useState<string[]>(() =>
+    (existingReceipt?.items ?? ocr?.items ?? []).map((it) => String(it.total_price ?? 0))
   );
   const [newItemName, setNewItemName] = useState('');
   const [newItemQty, setNewItemQty] = useState('1');
@@ -128,6 +139,8 @@ export default function ReviewScreen() {
         total_price: Number((qty * price).toFixed(2)),
       },
     ]);
+    setItemQtyDrafts((prev) => [...prev, String(qty)]);
+    setItemPriceDrafts((prev) => [...prev, String(Number((qty * price).toFixed(2)))]);
     setNewItemName('');
     setNewItemQty('1');
     setNewItemPrice('');
@@ -137,16 +150,34 @@ export default function ReviewScreen() {
     setItems((prev) => prev.map((it, i) => (i === index ? { ...it, name: value } : it)));
   };
 
-  const handleUpdateItemPrice = (index: number, value: string) => {
+  const handleUpdateItemQty = (index: number, value: string) => {
+    setItemQtyDrafts((prev) => prev.map((v, i) => (i === index ? value : v)));
     const parsed = Number(value.replace(/,/g, ''));
-    const safePrice = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    if (!Number.isFinite(parsed) || parsed <= 0) return;
     setItems((prev) =>
       prev.map((it, i) =>
         i === index
           ? {
               ...it,
-              total_price: safePrice,
-              unit_price: it.quantity > 0 ? Number((safePrice / it.quantity).toFixed(2)) : safePrice,
+              quantity: parsed,
+              unit_price: Number((it.total_price / parsed).toFixed(2)),
+            }
+          : it
+      )
+    );
+  };
+
+  const handleUpdateItemPrice = (index: number, value: string) => {
+    setItemPriceDrafts((prev) => prev.map((v, i) => (i === index ? value : v)));
+    const parsed = Number(value.replace(/,/g, ''));
+    if (!Number.isFinite(parsed) || parsed < 0) return;
+    setItems((prev) =>
+      prev.map((it, i) =>
+        i === index
+          ? {
+              ...it,
+              total_price: parsed,
+              unit_price: it.quantity > 0 ? Number((parsed / it.quantity).toFixed(2)) : parsed,
             }
           : it
       )
@@ -155,6 +186,8 @@ export default function ReviewScreen() {
 
   const handleRemoveItem = (index: number) => {
     setItems((prev) => prev.filter((_, i) => i !== index));
+    setItemQtyDrafts((prev) => prev.filter((_, i) => i !== index));
+    setItemPriceDrafts((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleSave = async () => {
@@ -478,8 +511,16 @@ export default function ReviewScreen() {
                   placeholderTextColor={Palette.textDim}
                 />
                 <TextInput
+                  style={[styles.input, styles.itemQtyInput]}
+                  value={itemQtyDrafts[idx] ?? String(item.quantity)}
+                  onChangeText={(val) => handleUpdateItemQty(idx, val)}
+                  keyboardType="decimal-pad"
+                  placeholder="Qty"
+                  placeholderTextColor={Palette.textDim}
+                />
+                <TextInput
                   style={[styles.input, styles.itemPriceInput]}
-                  value={String(item.total_price)}
+                  value={itemPriceDrafts[idx] ?? String(item.total_price)}
                   onChangeText={(val) => handleUpdateItemPrice(idx, val)}
                   keyboardType="decimal-pad"
                   placeholder="Price"
@@ -694,7 +735,8 @@ const styles = StyleSheet.create({
     marginTop: Space.sm,
   },
   itemNameInput: { flex: 1, height: 42, fontSize: 13 },
-  itemPriceInput: { width: 88, height: 42, fontSize: 13 },
+  itemQtyInput: { width: 52, height: 42, fontSize: 13, textAlign: 'center', paddingHorizontal: 6 },
+  itemPriceInput: { width: 82, height: 42, fontSize: 13 },
   addItemBtn: {
     width: 46,
     height: 46,

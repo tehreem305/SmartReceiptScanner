@@ -1,6 +1,5 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Platform } from 'react-native';
 import { OCRResult } from '@/types/receipt';
 import { parseReceiptLines } from '@/utils/receiptParser';
@@ -23,9 +22,20 @@ function isExpoGo(): boolean {
 function loadTextExtractor(): TextExtractorModule | null {
   if (Platform.OS === 'web' || isExpoGo()) return null;
   try {
-    // Probe with requireOptionalNativeModule first so missing native binaries never throw
-    const nativeMod = requireOptionalNativeModule('ExpoTextExtractor');
-    if (!nativeMod) return null;
+    // Check globalThis.expo.modules first without importing expo-modules-core at top-level
+    const expoGlobal = (
+      globalThis as { expo?: { modules?: Record<string, unknown> } }
+    ).expo;
+    const directNativeMod = expoGlobal?.modules?.ExpoTextExtractor;
+    if (!directNativeMod) {
+      // Fallback lazy check only if globalThis.expo is initialized
+      if (!expoGlobal) return null;
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const core = require('expo-modules-core') as {
+        requireOptionalNativeModule?: (name: string) => unknown;
+      };
+      if (!core?.requireOptionalNativeModule?.('ExpoTextExtractor')) return null;
+    }
 
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('expo-text-extractor') as Partial<TextExtractorModule>;
@@ -117,13 +127,13 @@ export async function prepareReceiptImage(
   if (rotate % 360 !== 0) {
     context.rotate(rotate % 360);
   }
-  const maxWidth = options?.maxWidth ?? 1600;
+  const maxWidth = options?.maxWidth ?? 2000;
   if (options?.width && options.width > maxWidth) {
     context.resize({ width: maxWidth });
   }
   const rendered = await context.renderAsync();
   const saved = await rendered.saveAsync({
-    compress: 0.85,
+    compress: 0.92,
     format: SaveFormat.JPEG,
   });
   return {
@@ -145,5 +155,6 @@ export async function runReceiptOcr(imageUri: string): Promise<OCRResult> {
   }
 
   const rawLines = await mod.extractTextFromImage(imageUri);
-  return parseReceiptLines(rawLines ?? [], availability.engine, null);
+  const normalizedLines = Array.isArray(rawLines) ? rawLines : [];
+  return parseReceiptLines(normalizedLines, availability.engine, null);
 }
